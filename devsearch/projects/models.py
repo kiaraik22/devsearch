@@ -1,0 +1,67 @@
+from django.db import models
+from users.models import Profile
+
+# Create your models here.
+
+class Projects(models.Model):
+    owner = models.ForeignKey(Profile, on_delete=models.SET_NULL, null=True, blank=True)
+    title = models.CharField(max_length=200)
+    description = models.TextField(null=True, blank=True)
+    featured_image = models.ImageField(null=True,blank=True,upload_to='projects/%Y/%m/%d/', default='default.jpg')
+    demo_link = models.CharField(null=True,blank=True, max_length=3000)
+    source_link = models.CharField(null=True,blank=True, max_length=3000)
+    tegs = models.ManyToManyField('Tag',blank=True)
+    vote_total = models.IntegerField(default=0,null=True,blank=True)
+    vote_ratio = models.IntegerField(default=0,null=True,blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+
+    # функция которая берет название из сласса и указывает в заголовке в бд
+    def __str__(self):
+        return self.title
+
+    class Meta:
+        ordering = ['-vote_ratio','-vote_total','title']
+
+    def reviewers(self):
+        queryset = self.review_set.all().values_list('owner__id', flat=True)
+        return queryset
+
+    def get_vote_count(self):
+
+        reviews = self.review_set.all()
+
+        up_votes = reviews.filter(value="up").count()
+        total_vote = reviews.count()
+        ratio = (up_votes/total_vote) * 100
+
+        self.vote_total = total_vote
+        self.vote_ratio = ratio
+
+        self.save()
+
+
+class Tag(models.Model):
+    name = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Review(models.Model):
+    VOTE_TYPE = (
+        ('up', 'Up Vote'),
+        ('down', 'Down Vote'),
+    )
+    owner = models.ForeignKey(Profile, on_delete=models.CASCADE, null=True)
+    project = models.ForeignKey(Projects, on_delete=models.CASCADE, null=True)
+    body = models.TextField(null=True, blank=True)
+    value = models.CharField(max_length=200, choices=VOTE_TYPE)
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.value
+
+    class Meta:
+        unique_together = [['owner', 'project']]
